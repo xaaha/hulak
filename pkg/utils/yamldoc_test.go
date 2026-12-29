@@ -313,3 +313,18 @@ func TestD23CorpusReadSkipsUnreadableFiles(t *testing.T) {
 		t.Error("read an unreadable file, want it skipped")
 	}
 }
+
+func TestQuoteURLHint(t *testing.T) {
+	for content, want := range map[string]bool{
+		"url: {id}/x\n":      true,
+		"URL: {{.base}}/x\n": true,
+		"auth:\n  access_token_url: {base}/token\n":              true,
+		"url: \"{id}/x\"\n":                                      false,
+		"url: https://e.com/{id}\n":                              false,
+		"body:\n  graphql:\n    variables:\n      url: {a: 1}\n": false,
+	} {
+		if got := QuoteURLHint([]byte(content)) != ""; got != want {
+			t.Errorf("QuoteURLHint(%q) gave a hint = %v, want %v", content, got, want)
+		}
+	}
+}

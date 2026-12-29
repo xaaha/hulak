@@ -118,10 +118,6 @@ func (user *APICallFile) IsValid(filePath string) (bool, error) {
 		return false, fmt.Errorf("invalid HTTP method '%s' in '%s'", asWritten, filePath)
 	}
 
-	if err := applyURLPath(user.URLPath, filePath, &user.URL); err != nil {
-		return false, err
-	}
-
 	// url is required for any http request
 	if !user.URL.IsValidURL() {
 		return false, fmt.Errorf("missing or invalid URL: %s in file %s", user.URL, filePath)

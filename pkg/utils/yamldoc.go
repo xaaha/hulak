@@ -57,7 +57,7 @@ func yamlDocLine(doc *ast.DocumentNode) int {
 	return doc.Body.GetToken().Position.Line
 }
 
-var unquotedBraceURL = regexp.MustCompile(`(?mi)^\s*(url|access_token_url)\s*:\s*\{`)
+var unquotedBraceURL = regexp.MustCompile(`(?mi)^(url|[ \t]+access_token_url)[ \t]*:[ \t]*\{`)
 
 // QuoteURLHint returns advice to append to a YAML error when a url value starts with an unquoted brace.
 func QuoteURLHint(content []byte) string {

@@ -7,7 +7,7 @@ Top-level keys:
 - `kind`: `API` (default), `GraphQL`, or `Auth` (OAuth 2.0 browser flow)
 - `method`: required. `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `HEAD`, `OPTIONS`, `TRACE`, `CONNECT`
 - `url`: required. Query parameters can go in the url or in `urlparams`
-- `urlpath`: values for `{name}` placeholders in the url (and `auth.access_token_url`), e.g. `url: "{{.base_url}}/users/{id}"` with `urlpath: {id: "42"}`. Values are URL-escaped and must not be empty. Every `{name}` needs a value and every key must appear in the url. Quote a url that starts with `{`
+- `urlpath`: values for `{name}` placeholders in the url (and `auth.access_token_url`), e.g. `url: "{{.base_url}}/users/{id}"` with `urlpath: {id: "42"}`. Values are URL-escaped, sent as written (`0123` stays `0123`), and must not be empty, `.` or `..`. Every `{name}` needs a value and every key must appear in the url. Quote a url that starts with `{`
 - `urlparams`, `headers`: string maps. `Content-Type` and `Accept` take one of the values the schema lists (see `request_format` with `schema: true`)
 - `body`: exactly one of `raw`, `formdata`, `urlencodedformdata`, `graphql`
 - `timeout`: Go duration, e.g. `30s`

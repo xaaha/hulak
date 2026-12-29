@@ -241,9 +241,14 @@ func urlToYaml(pmURL *PMURL) (string, error) {
 				found = true
 			}
 		}
-		if found {
-			output.URLPath[variable.Key] = addDotToTemplate(variable.Value)
+		if !found {
+			continue
 		}
+		value := variable.Value
+		if value == "" {
+			value = "{{" + variable.Key + "}}"
+		}
+		output.URLPath[variable.Key] = addDotToTemplate(value)
 	}
 	baseURL = strings.Join(segments, "/")
 

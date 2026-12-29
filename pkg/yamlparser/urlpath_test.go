@@ -94,6 +94,22 @@ func TestURLPath(t *testing.T) {
 			wantURL: "https://e.com/{tenant}/x",
 		},
 		{
+			name:    "numbers keep the text written",
+			yaml:    "method: GET\nurl: https://e.com/{a}/{b}/{c}/{d}\nurlpath:\n  a: 0123\n  b: 0x1F\n  c: 1.10\n  d: 1e3\n",
+			wantURL: "https://e.com/0123/0x1F/1.10/1e3",
+		},
+		{
+			name:    "numbers keep the text written in a flow map",
+			yaml:    "method: GET\nurl: https://e.com/u/{id}\nurlpath: {id: 007}\n",
+			wantURL: "https://e.com/u/007",
+		},
+		{
+			name:    "braces from an env value are not placeholders",
+			yaml:    "method: GET\nurl: \"{{.base}}/u/{id}\"\nurlpath:\n  id: 1\n",
+			secrets: map[string]any{"base": "https://e.com/{odata}"},
+			wantURL: "https://e.com/{odata}/u/1",
+		},
+		{
 			name:    "variable without a value",
 			yaml:    "method: GET\nurl: https://e.com/users/{id}/posts/{post}\nurlpath:\n  id: 1\n",
 			wantErr: "url placeholder {post} has no value under urlpath",
@@ -107,6 +123,31 @@ func TestURLPath(t *testing.T) {
 			name:    "key used only in the query string",
 			yaml:    "method: GET\nurl: https://e.com/x?q={id}\nurlpath:\n  id: 1\n",
 			wantErr: `urlpath key "id" has no {id} in the url`,
+		},
+		{
+			name:    "unused key is named as written",
+			yaml:    "method: GET\nurl: https://e.com/users/{id}\nurlpath:\n  id: 1\n  userId: 2\n",
+			wantErr: `urlpath key "userId" has no {userId} in the url`,
+		},
+		{
+			name:    "missing placeholder used twice is named once",
+			yaml:    "method: GET\nurl: https://e.com/{a}/{b}/{b}\nurlpath:\n  a: 1\n",
+			wantErr: "url placeholder {b} has no value under urlpath in",
+		},
+		{
+			name:    "first empty key in name order is reported",
+			yaml:    "method: GET\nurl: https://e.com/{b}/{a}\nurlpath:\n  b: \"\"\n  a: \"\"\n",
+			wantErr: `urlpath "a" is empty`,
+		},
+		{
+			name:    "dot dot value",
+			yaml:    "method: DELETE\nurl: https://e.com/users/{id}\nurlpath:\n  id: \"..\"\n",
+			wantErr: `urlpath "id" is ".."`,
+		},
+		{
+			name:    "dot value",
+			yaml:    "method: DELETE\nurl: https://e.com/users/{id}\nurlpath:\n  id: .\n",
+			wantErr: `urlpath "id" is "."`,
 		},
 		{
 			name:    "empty value",
@@ -162,8 +203,18 @@ func TestURLPath(t *testing.T) {
 	}
 }
 
+func TestURLParamsKeepNumberText(t *testing.T) {
+	file, _, err := FinalStructForAPI(createTempYAMLFile(t, "method: GET\nurl: https://e.com\nurlparams:\n  id: 0123\n  on: true\n"), map[string]any{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if file.URLParams["id"] != "0123" || file.URLParams["on"] != "true" {
+		t.Errorf("urlparams = %v, want id 0123 and on true", file.URLParams)
+	}
+}
+
 func TestURLPathRejectsAttachFile(t *testing.T) {
-	err := applyURLPath(map[string]string{"id": utils.FileRef("/tmp/x.png")}, "f.yaml", new(URL))
+	err := applyURLPath(map[string]string{"id": utils.FileRef("/tmp/x.png")}, urlPathSource{}, "f.yaml", new(URL))
 	if err == nil || !strings.Contains(err.Error(), `urlpath "id" cannot use attachFile`) {
 		t.Fatalf("err = %v, want an attachFile error", err)
 	}

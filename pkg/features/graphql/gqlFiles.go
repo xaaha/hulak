@@ -40,10 +40,11 @@ func NeedsEnvResolution(urlToFileMap map[string]string) bool {
 }
 
 type fileInfo struct {
-	kind     string
-	url      string
-	needsEnv bool
-	parseErr error
+	kind       string
+	url        string
+	hasURLPath bool
+	needsEnv   bool
+	parseErr   error
 }
 
 var (
@@ -127,6 +128,9 @@ func peekFileInfo(filePath string) (fileInfo, error) {
 	if v, ok := data["url"].(string); ok {
 		info.url = strings.TrimSpace(v)
 	}
+	if v, ok := data["urlpath"].(map[string]any); ok && len(v) > 0 {
+		info.hasURLPath = true
+	}
 	info.parseErr = utils.ValidateSingleYAMLDoc(filePath, content)
 	info.needsEnv = info.parseErr == nil && utils.MapHasEnvVars(data)
 	return info, nil
@@ -168,6 +172,8 @@ func FindGraphQLFiles(dirPath string) (map[string]string, bool, error) {
 		key := info.url
 		_, taken := graphqlFiles[key]
 		switch {
+		case info.hasURLPath:
+			key = filePath
 		case taken && info.parseErr != nil:
 			key = filePath
 		case broken[key]:

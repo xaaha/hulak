@@ -87,6 +87,22 @@ urlpath:
 		compareYAML(t, expected, result)
 	})
 
+	t.Run("Empty path variable imports as an env template", func(t *testing.T) {
+		input := PMURL{
+			Raw:      "{{baseUrl}}/users/:userId",
+			Variable: []KeyValuePair{{Key: "userId", Value: ""}},
+		}
+		expected := `url: "{{.baseUrl}}/users/{userId}"
+urlpath:
+  userId: "{{.userId}}"`
+
+		result, err := urlToYaml(&input)
+		if err != nil {
+			t.Fatalf("Unexpected error: %v", err)
+		}
+		compareYAML(t, expected, result)
+	})
+
 	t.Run("URL with multiple query parameters", func(t *testing.T) {
 		input := PMURL{
 			Raw: "{{baseUrl}}/users?id=123&name=john",
