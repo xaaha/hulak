@@ -2,6 +2,7 @@ package graphql
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"reflect"
 	"strings"
@@ -392,5 +393,29 @@ func TestLoadSchemasReturnsCancelledWhenEnvSelectionCancelled(t *testing.T) {
 	}
 	if len(result.Results) != 0 {
 		t.Fatalf("expected no results, got %d", len(result.Results))
+	}
+}
+
+// Regression for https://github.com/xaaha/hulak/issues/275
+func TestFormatProcessWarning_StripsDuplicatePath(t *testing.T) {
+	loader := schemaLoader{
+		getwd: func() (string, error) { return "/project", nil },
+	}
+	abs := "/project/apis/split_gql.hk.yaml"
+	err := fmt.Errorf("%s: a request file must be a single YAML document, but a second document starts at line 3", abs)
+	got := loader.formatProcessWarning(&ProcessResult{
+		FilePath: abs,
+		Error:    err,
+	})
+	want := "apis/split_gql.hk.yaml: a request file must be a single YAML document, but a second document starts at line 3"
+	if got != want {
+		t.Fatalf("formatProcessWarning() = %q, want %q", got, want)
+	}
+	// Relative path already in the error should also be stripped once.
+	relErr := fmt.Errorf("apis/split_gql.hk.yaml: boom")
+	got = loader.formatProcessWarning(&ProcessResult{FilePath: abs, Error: relErr})
+	want = "apis/split_gql.hk.yaml: boom"
+	if got != want {
+		t.Fatalf("relative-prefixed error: got %q, want %q", got, want)
 	}
 }

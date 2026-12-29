@@ -289,7 +289,28 @@ func (l schemaLoader) formatProcessWarning(result *ProcessResult) string {
 	if label == "" {
 		label = "(unknown source)"
 	}
-	return fmt.Sprintf("%s: %v", label, result.Error)
+	msg := ""
+	if result.Error != nil {
+		msg = result.Error.Error()
+	}
+	msg = stripLeadingPathPrefix(msg, result.FilePath, label)
+	return fmt.Sprintf("%s: %s", label, msg)
+}
+
+// stripLeadingPathPrefix removes a leading "<path>: " from msg when the
+// wrapped error already names the same file (absolute or relative).
+func stripLeadingPathPrefix(msg string, paths ...string) string {
+	for _, p := range paths {
+		p = strings.TrimSpace(p)
+		if p == "" {
+			continue
+		}
+		prefix := p + ": "
+		if strings.HasPrefix(msg, prefix) {
+			return strings.TrimPrefix(msg, prefix)
+		}
+	}
+	return msg
 }
 
 func (l schemaLoader) relativeLabel(path string) string {
