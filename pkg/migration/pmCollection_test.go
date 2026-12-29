@@ -41,6 +41,52 @@ urlparams:
 		compareYAML(t, expected, result)
 	})
 
+	t.Run("URL with path variables", func(t *testing.T) {
+		input := PMURL{
+			Raw: "{{baseUrl}}/works/:workId/set/:month?x=1",
+			Query: []KeyValuePair{
+				{Key: "x", Value: "1"},
+			},
+			Variable: []KeyValuePair{
+				{Key: "workId", Value: "1896615"},
+				{Key: "month", Value: "{{month}}"},
+				{Key: "unused", Value: "1"},
+			},
+		}
+		expected := `url: "{{.baseUrl}}/works/{workId}/set/{month}"
+urlparams:
+  x: "1"
+urlpath:
+  month: "{{.month}}"
+  workId: "1896615"`
+
+		result, err := urlToYaml(&input)
+		if err != nil {
+			t.Fatalf("Unexpected error: %v", err)
+		}
+		compareYAML(t, expected, result)
+	})
+
+	t.Run("Path variables that are not whole segments or not declared stay as written", func(t *testing.T) {
+		input := PMURL{
+			Raw: "{{baseUrl}}/files/:id.json/:undeclared/:my var/:1st",
+			Variable: []KeyValuePair{
+				{Key: "id", Value: "1"},
+				{Key: "my var", Value: "2"},
+				{Key: "1st", Value: "3"},
+			},
+		}
+		expected := `url: "{{.baseUrl}}/files/:id.json/:undeclared/:my var/{1st}"
+urlpath:
+  1st: "3"`
+
+		result, err := urlToYaml(&input)
+		if err != nil {
+			t.Fatalf("Unexpected error: %v", err)
+		}
+		compareYAML(t, expected, result)
+	})
+
 	t.Run("URL with multiple query parameters", func(t *testing.T) {
 		input := PMURL{
 			Raw: "{{baseUrl}}/users?id=123&name=john",

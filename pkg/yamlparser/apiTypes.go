@@ -92,6 +92,7 @@ func (u *URL) IsValidURL() bool {
 // APICallFile represents user's yaml file for api request
 type APICallFile struct {
 	URLParams map[string]string `json:"urlparams,omitempty" yaml:"urlparams"`
+	URLPath   map[string]string `json:"urlpath,omitempty"   yaml:"urlpath"`
 	Headers   map[string]string `json:"headers,omitempty"   yaml:"headers"`
 	Body      *Body             `json:"body,omitempty"      yaml:"body"`
 	Method    HTTPMethodType    `json:"method,omitempty"    yaml:"method"`
@@ -115,6 +116,10 @@ func (user *APICallFile) IsValid(filePath string) (bool, error) {
 			return false, fmt.Errorf("missing or empty HTTP method in '%s'", filePath)
 		}
 		return false, fmt.Errorf("invalid HTTP method '%s' in '%s'", asWritten, filePath)
+	}
+
+	if err := applyURLPath(user.URLPath, filePath, &user.URL); err != nil {
+		return false, err
 	}
 
 	// url is required for any http request

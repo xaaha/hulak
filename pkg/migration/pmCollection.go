@@ -82,10 +82,11 @@ type Request struct {
 
 // PMURL represents PMURL information in a request
 type PMURL struct {
-	Raw   yamlparser.URL `json:"raw"`
-	Host  []string       `json:"host,omitempty"`
-	Path  []string       `json:"path,omitempty"`
-	Query []KeyValuePair `json:"query,omitempty"`
+	Raw      yamlparser.URL `json:"raw"`
+	Host     []string       `json:"host,omitempty"`
+	Path     []string       `json:"path,omitempty"`
+	Query    []KeyValuePair `json:"query,omitempty"`
+	Variable []KeyValuePair `json:"variable,omitempty"`
 }
 
 type graphQl struct {
@@ -213,9 +214,11 @@ func urlToYaml(pmURL *PMURL) (string, error) {
 	type YAMLOutput struct {
 		URL       string            `yaml:"url"`
 		URLParams map[string]string `yaml:"urlparams,omitempty"`
+		URLPath   map[string]string `yaml:"urlpath,omitempty"`
 	}
 	output := YAMLOutput{
 		URLParams: make(map[string]string),
+		URLPath:   make(map[string]string),
 	}
 
 	rawURL := string(pmURL.Raw)
@@ -224,6 +227,25 @@ func urlToYaml(pmURL *PMURL) (string, error) {
 	if strings.Contains(rawURL, "?") {
 		baseURL = strings.Split(rawURL, "?")[0]
 	}
+
+	segments := strings.Split(baseURL, "/")
+	for _, variable := range pmURL.Variable {
+		if !yamlparser.IsPathVarName(variable.Key) {
+			continue
+		}
+		placeholder := ":" + variable.Key
+		found := false
+		for i, segment := range segments {
+			if segment == placeholder {
+				segments[i] = "{" + variable.Key + "}"
+				found = true
+			}
+		}
+		if found {
+			output.URLPath[variable.Key] = addDotToTemplate(variable.Value)
+		}
+	}
+	baseURL = strings.Join(segments, "/")
 
 	baseURL = addDotToTemplate(baseURL)
 	output.URL = baseURL
@@ -236,6 +258,9 @@ func urlToYaml(pmURL *PMURL) (string, error) {
 	// If no URL params, remove the field
 	if len(output.URLParams) == 0 {
 		output.URLParams = nil
+	}
+	if len(output.URLPath) == 0 {
+		output.URLPath = nil
 	}
 
 	// Convert to YAML

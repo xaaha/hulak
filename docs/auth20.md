@@ -20,6 +20,7 @@ Below is the example of how, say `auth2.yaml` file would look after registering 
 kind: auth # required for auth2.0. If missing, this yaml will be treated as an API call
 method: POST
 # url that opens up in a browser and asks you to login. Usually ends with /authorize
+# {name} placeholders in url and access_token_url can be filled from urlpath, as in api files
 url: https://github.com/login/oauth/authorize
 urlparams:
   client_id: "{{.client_id}}" # client_id you receive while registering hulak. If you are part of an org, the admin will provide you this value

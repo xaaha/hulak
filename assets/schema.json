@@ -43,7 +43,15 @@
       "type": "object",
       "description": "URL query parameters for the request\nhttps://developer.mozilla.org/docs/Web/API/URLSearchParams",
       "additionalProperties": {
-        "type": "string"
+        "type": ["string", "number", "boolean"]
+      }
+    },
+    "urlpath": {
+      "title": "pathVariables",
+      "type": "object",
+      "description": "Values for {name} placeholders in the url, anywhere before the query string. Works for url and auth.access_token_url. Each value is URL-escaped and must not be empty. Every {name} needs a value and every key must appear in the url. Quote a url that starts with {.",
+      "additionalProperties": {
+        "type": ["string", "number", "boolean"]
       }
     },
 

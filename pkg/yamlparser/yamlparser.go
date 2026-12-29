@@ -122,7 +122,10 @@ func checkYamlFile(filepath string, secretsMap map[string]any) (*bytes.Buffer, e
 	var data map[string]any
 	dec := yaml.NewDecoder(bytes.NewReader(content))
 	if err = dec.Decode(&data); err != nil {
-		return nil, fmt.Errorf("decoding %s: %w", filepath, err)
+		return nil, fmt.Errorf("decoding %s: %w%s", filepath, err, utils.QuoteURLHint(content))
+	}
+	if hint := utils.QuoteURLHint(content); hint != "" && hasMapURL(data) {
+		return nil, fmt.Errorf("%s: url is not text%s", filepath, hint)
 	}
 
 	// make yaml keys  case insensitive. method or Method or METHOD should all be the same
@@ -260,6 +263,14 @@ func FinalStructForOAuth2(
 	auth2Config, err := decodeSubstituted[AuthRequestFile](filePath, buf)
 	if err != nil {
 		return AuthRequestFile{}, fmt.Errorf("error decoding data: %w", err)
+	}
+
+	urls := []*URL{&auth2Config.URL}
+	if auth2Config.Auth != nil {
+		urls = append(urls, &auth2Config.Auth.AccessTokenURL)
+	}
+	if err := applyURLPath(auth2Config.URLPath, filePath, urls...); err != nil {
+		return AuthRequestFile{}, fmt.Errorf("error on auth2 request body: %w", err)
 	}
 
 	if valid, err := auth2Config.IsValid(); !valid {

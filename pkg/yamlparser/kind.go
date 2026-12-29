@@ -87,7 +87,7 @@ func PeekConfig(filePath string) (*ConfigType, error) {
 	}
 	var cfg ConfigType
 	if err := yaml.Unmarshal(content, &cfg); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w%s", err, utils.QuoteURLHint(content))
 	}
 	cfg.Kind = cfg.Kind.normalize()
 	return &cfg, nil

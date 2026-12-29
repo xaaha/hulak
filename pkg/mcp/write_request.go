@@ -129,7 +129,7 @@ func (s *Server) validateRequestContent(content string) error {
 	content = string(utils.LFLineBreaks([]byte(content)))
 	var doc any
 	if err := yaml.Unmarshal([]byte(content), &doc); err != nil {
-		return fmt.Errorf("yaml_content is not valid YAML: %w", err)
+		return fmt.Errorf("yaml_content is not valid YAML: %w%s", err, utils.QuoteURLHint([]byte(content)))
 	}
 	if err := utils.ValidateSingleYAMLDoc("yaml_content", []byte(content)); err != nil {
 		return err
