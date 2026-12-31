@@ -4,6 +4,7 @@ package secrets
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -52,7 +53,14 @@ func newEnvEditCmd() *cli.Command {
 				Description: "GUI editors need a wait flag so hulak waits until you save (zed --wait, code -w)",
 			},
 		},
-		Run: func(args []string) error { return runEnvEdit(args, *editEnv) },
+		Run: func(args []string) error {
+			err := runEnvEdit(args, *editEnv, make(chan os.Signal, 1))
+			var interrupted interruptedError
+			if errors.As(err, &interrupted) {
+				exitOnSignal(interrupted.sig)
+			}
+			return err
+		},
 	}
 }
 
@@ -69,7 +77,7 @@ func newEnvEditCmd() *cli.Command {
 //
 // The whole read/edit/validate/write cycle is wrapped in WithStoreLock so an
 // edit cannot race with a parallel set/delete.
-func runEnvEdit(args []string, envName string) error {
+func runEnvEdit(args []string, envName string, sigCh chan os.Signal) error {
 	if len(args) > 0 {
 		return fmt.Errorf("too many arguments: got %d, expected none", len(args))
 	}
@@ -109,7 +117,7 @@ func runEnvEdit(args []string, envName string) error {
 			return err
 		}
 		tmpPath := filepath.Join(markerPath, "edit-"+envName+".json")
-		edited, err := editInTempFile(tmpPath, original)
+		edited, err := editInTempFile(tmpPath, original, sigCh)
 		if err != nil {
 			return err
 		}
@@ -137,8 +145,13 @@ func runEnvEdit(args []string, envName string) error {
 	})
 }
 
-func editInTempFile(path string, content []byte) ([]byte, error) {
-	sigCh := make(chan os.Signal, 1)
+type interruptedError struct{ sig os.Signal }
+
+func (e interruptedError) Error() string {
+	return "interrupted by " + e.sig.String() + " (store unchanged)"
+}
+
+func editInTempFile(path string, content []byte, sigCh chan os.Signal) ([]byte, error) {
 	signal.Notify(sigCh, os.Interrupt, syscall.SIGTERM)
 	defer signal.Stop(sigCh)
 
@@ -166,7 +179,19 @@ func editInTempFile(path string, content []byte) ([]byte, error) {
 		return nil, err
 	}
 
+	return readEdited(path, sigCh)
+}
+
+func readEdited(path string, sigCh chan os.Signal) ([]byte, error) {
 	edited, err := os.ReadFile(path)
+	// A signal after Stop kills hulak before the deferred Remove runs.
+	_ = os.Remove(path)
+	signal.Stop(sigCh)
+	select {
+	case sig := <-sigCh:
+		return nil, interruptedError{sig}
+	default:
+	}
 	if err != nil {
 		return nil, fmt.Errorf("failed to read edited file: %w", err)
 	}
@@ -209,12 +234,11 @@ func launchEditor(path string, sigCh <-chan os.Signal) error {
 		return nil
 	case sig := <-sigCh:
 		_ = os.Remove(path)
+		utils.PrintWarningStderr("Interrupted: waiting for the editor to exit. Changes will not be saved.")
 		_ = cmd.Process.Signal(sig)
-		// Exiting before the editor does hands the terminal back to the shell while the editor still owns it.
+		// Returning before the editor exits hands the terminal back to the shell while the editor still owns it.
 		<-done
-		_ = os.Remove(path)
-		exitOnSignal(sig)
-		return nil
+		return interruptedError{sig}
 	}
 }
 
