@@ -42,14 +42,14 @@ var typeRank = map[OperationType]int{
 }
 
 type ExplorerData struct {
-	Operations      []UnifiedOperation
-	InputTypes      map[string]graphql.InputType
-	EnumTypes       map[string]graphql.EnumType
-	ObjectTypes     map[string]graphql.ObjectType
-	UnionTypes      map[string]graphql.UnionType
-	InterfaceTypes  map[string]graphql.InterfaceType
-	APIInfos        map[string]yamlparser.APIInfo
-	SchemaFilePaths map[string]string // endpoint URL → .hk.yaml file path
+	Operations     []UnifiedOperation
+	InputTypes     map[string]graphql.InputType
+	EnumTypes      map[string]graphql.EnumType
+	ObjectTypes    map[string]graphql.ObjectType
+	UnionTypes     map[string]graphql.UnionType
+	InterfaceTypes map[string]graphql.InterfaceType
+	APIInfos       map[string]yamlparser.APIInfo
+	Parents        map[string]ParentRequest
 }
 
 type RefreshPayload struct {
@@ -87,13 +87,13 @@ type Model struct {
 	width      int
 	height     int
 
-	inputTypes      map[string]graphql.InputType
-	enumTypes       map[string]graphql.EnumType
-	objectTypes     map[string]graphql.ObjectType
-	unionTypes      map[string]graphql.UnionType
-	interfaceTypes  map[string]graphql.InterfaceType
-	apiInfos        map[string]yamlparser.APIInfo
-	schemaFilePaths map[string]string
+	inputTypes     map[string]graphql.InputType
+	enumTypes      map[string]graphql.EnumType
+	objectTypes    map[string]graphql.ObjectType
+	unionTypes     map[string]graphql.UnionType
+	interfaceTypes map[string]graphql.InterfaceType
+	apiInfos       map[string]yamlparser.APIInfo
+	parents        map[string]ParentRequest
 
 	endpoints       []string
 	activeEndpoints map[string]bool

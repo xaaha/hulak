@@ -14,10 +14,10 @@ import (
 func TestSaveResponse_OwnerOnlyPerms(t *testing.T) {
 	dir := t.TempDir()
 	m := &Model{
-		responseBody:    `{"access_token":"super-secret"}`,
-		filtered:        []UnifiedOperation{{Name: "getUser", Endpoint: "e"}},
-		cursor:          0,
-		schemaFilePaths: map[string]string{"e": filepath.Join(dir, "schema.json")},
+		responseBody: `{"access_token":"super-secret"}`,
+		filtered:     []UnifiedOperation{{Name: "getUser", Endpoint: "e"}},
+		cursor:       0,
+		parents:      map[string]ParentRequest{"e": LoadParentRequest(filepath.Join(dir, "schema.json"))},
 	}
 
 	if cmd := m.saveResponse(); cmd == nil {

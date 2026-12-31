@@ -85,9 +85,9 @@ func TestCreateHulakRequestFile_269_D7_TemplatedHeadersFromARealRun(t *testing.T
 		t.Fatalf("the run did not resolve the headers template: %#v", info.Headers)
 	}
 	m := &Model{
-		filtered:        []UnifiedOperation{{Name: "getUser", Endpoint: info.URL}},
-		schemaFilePaths: map[string]string{info.URL: parentPath},
-		apiInfos:        map[string]yamlparser.APIInfo{info.URL: info},
+		filtered: []UnifiedOperation{{Name: "getUser", Endpoint: info.URL}},
+		parents:  map[string]ParentRequest{info.URL: LoadParentRequest(parentPath)},
+		apiInfos: map[string]yamlparser.APIInfo{info.URL: info},
 	}
 	m.createHulakRequestFile()
 	if got := savedHeaders(t, dir); got != `{{getValueOf "hdrs" "tok.json"}}` {

@@ -40,7 +40,7 @@ func RunExplorerWithRefresh(
 		data.InterfaceTypes,
 		data.APIInfos,
 	)
-	model.schemaFilePaths = data.SchemaFilePaths
+	model.parents = data.Parents
 	model.SetRefresh(refreshFn)
 	model.SetInitialWarnings(initialWarnings)
 	return runExplorerModel(&model)

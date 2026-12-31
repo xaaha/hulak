@@ -133,7 +133,7 @@ func loadYamlFile(filepath string, secretsMap map[string]any) (*bytes.Buffer, ur
 	if hint := utils.QuoteURLHint(content); hint != "" && hasMapURL(data) {
 		return nil, urlPathSource{}, fmt.Errorf("%s: url is not text%s", filepath, hint)
 	}
-	keepScalarText(content, data, "urlpath", "urlparams")
+	KeepScalarText(content, data, "urlpath", "urlparams")
 	source := readURLPathSource(data)
 
 	// make yaml keys  case insensitive. method or Method or METHOD should all be the same
