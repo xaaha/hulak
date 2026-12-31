@@ -94,36 +94,47 @@ func replaceVarsWithPrefix(
 
 // Reads YAML, validates if the file exists, is not empty, and changes keys to lowercase
 func checkYamlFile(filepath string, secretsMap map[string]any) (*bytes.Buffer, error) {
+	buf, _, err := loadYamlFile(filepath, secretsMap)
+	return buf, err
+}
+
+// loadYamlFile is checkYamlFile plus what the file wrote for urlpath before templates ran.
+func loadYamlFile(filepath string, secretsMap map[string]any) (*bytes.Buffer, urlPathSource, error) {
 	if _, err := os.Stat(filepath); os.IsNotExist(err) {
-		return nil, fmt.Errorf("file does not exist %s: %w", filepath, err)
+		return nil, urlPathSource{}, fmt.Errorf("file does not exist %s: %w", filepath, err)
 	}
 
 	file, err := os.Open(filepath)
 	if err != nil {
-		return nil, fmt.Errorf("opening file %s: %w", filepath, err)
+		return nil, urlPathSource{}, fmt.Errorf("opening file %s: %w", filepath, err)
 	}
 	defer file.Close()
 
 	fileInfo, _ := file.Stat()
 	if fileInfo.Size() == 0 {
-		return nil, fmt.Errorf("empty yaml file: %s", filepath)
+		return nil, urlPathSource{}, fmt.Errorf("empty yaml file: %s", filepath)
 	}
 
 	content, err := io.ReadAll(file)
 	if err != nil {
-		return nil, fmt.Errorf("reading file %s: %w", filepath, err)
+		return nil, urlPathSource{}, fmt.Errorf("reading file %s: %w", filepath, err)
 	}
 	content = utils.LFLineBreaks(content)
 
 	if err := utils.ValidateSingleYAMLDoc(filepath, content); err != nil {
-		return nil, err
+		return nil, urlPathSource{}, err
 	}
 
 	var data map[string]any
 	dec := yaml.NewDecoder(bytes.NewReader(content))
 	if err = dec.Decode(&data); err != nil {
-		return nil, fmt.Errorf("decoding %s: %w", filepath, err)
+		return nil, urlPathSource{}, fmt.Errorf("decoding %s: %w%s", filepath, err, utils.QuoteURLHint(content))
 	}
+	if hint := utils.QuoteURLHint(content); hint != "" && hasMapURL(data) {
+		return nil, urlPathSource{}, fmt.Errorf("%s: url is not text%s", filepath, hint)
+	}
+	keepScalarText(content, data, "urlpath", "urlparams")
+	source := readURLPathSource(data)
 
 	// make yaml keys  case insensitive. method or Method or METHOD should all be the same
 	data = utils.ConvertKeysToLowerCase(data)
@@ -131,23 +142,23 @@ func checkYamlFile(filepath string, secretsMap map[string]any) (*bytes.Buffer, e
 	// parse all the values to with {{.key}} from .env folder
 	parsedMap, err := replaceVarsWithValues(data, secretsMap, filepath)
 	if err != nil {
-		return nil, err
+		return nil, urlPathSource{}, err
 	}
 
 	// translate the types, if acceptable
 	parsedMap, err = translateType(data, parsedMap, secretsMap, actions.GetValueOf)
 	if err != nil {
-		return nil, fmt.Errorf("%s: %w", utils.ErrYAMLPostProcessing, err)
+		return nil, urlPathSource{}, fmt.Errorf("%s: %w", utils.ErrYAMLPostProcessing, err)
 	}
 
 	var buf bytes.Buffer
 	enc := yaml.NewEncoder(&buf, yaml.JSON())
 	if err := enc.Encode(parsedMap); err != nil {
-		return nil, fmt.Errorf("encoding %s: %w", filepath, err)
+		return nil, urlPathSource{}, fmt.Errorf("encoding %s: %w", filepath, err)
 	}
 	enc.Close()
 
-	return &buf, nil
+	return &buf, source, nil
 }
 
 // decodeSubstituted never shows the substituted request: its snippet holds resolved secrets and its position is not the file.
@@ -229,13 +240,17 @@ func (lowerKeys) Visit(node ast.Node) ast.Visitor {
 // Returns APICallFile struct, true if file is valid, and error
 // It  checks the validity of all the fields in the yaml file meant for regular api call
 func FinalStructForAPI(filePath string, secretsMap map[string]any) (APICallFile, bool, error) {
-	buf, err := checkYamlFile(filePath, secretsMap)
+	buf, source, err := loadYamlFile(filePath, secretsMap)
 	if err != nil {
 		return APICallFile{}, false, err
 	}
 
 	file, err := decodeSubstituted[APICallFile](filePath, buf)
 	if err != nil {
+		return APICallFile{}, false, err
+	}
+
+	if err := applyURLPath(file.URLPath, source, filePath, &file.URL); err != nil {
 		return APICallFile{}, false, err
 	}
 
@@ -252,7 +267,7 @@ func FinalStructForOAuth2(
 	filePath string,
 	secretsMap map[string]any,
 ) (AuthRequestFile, error) {
-	buf, err := checkYamlFile(filePath, secretsMap)
+	buf, source, err := loadYamlFile(filePath, secretsMap)
 	if err != nil {
 		return AuthRequestFile{}, fmt.Errorf("error after reading yaml file: %w", err)
 	}
@@ -260,6 +275,14 @@ func FinalStructForOAuth2(
 	auth2Config, err := decodeSubstituted[AuthRequestFile](filePath, buf)
 	if err != nil {
 		return AuthRequestFile{}, fmt.Errorf("error decoding data: %w", err)
+	}
+
+	urls := []*URL{&auth2Config.URL}
+	if auth2Config.Auth != nil {
+		urls = append(urls, &auth2Config.Auth.AccessTokenURL)
+	}
+	if err := applyURLPath(auth2Config.URLPath, source, filePath, urls...); err != nil {
+		return AuthRequestFile{}, fmt.Errorf("error on auth2 request body: %w", err)
 	}
 
 	if valid, err := auth2Config.IsValid(); !valid {
@@ -273,13 +296,17 @@ func FinalStructForOAuth2(
 // It applies default method (POST) and headers (Content-Type: application/json).
 // Unlike FinalStructForAPI, this does NOT require body/query since the TUI provides it.
 func FinalStructForGraphQL(filePath string, secretsMap map[string]any) (APICallFile, bool, error) {
-	buf, err := checkYamlFile(filePath, secretsMap)
+	buf, source, err := loadYamlFile(filePath, secretsMap)
 	if err != nil {
 		return APICallFile{}, false, err
 	}
 
 	file, err := decodeSubstituted[APICallFile](filePath, buf)
 	if err != nil {
+		return APICallFile{}, false, err
+	}
+
+	if err := applyURLPath(file.URLPath, source, filePath, &file.URL); err != nil {
 		return APICallFile{}, false, err
 	}
 

@@ -3,6 +3,7 @@ package utils
 import (
 	"bytes"
 	"fmt"
+	"regexp"
 
 	"github.com/goccy/go-yaml/ast"
 	"github.com/goccy/go-yaml/parser"
@@ -15,7 +16,7 @@ import (
 func ValidateSingleYAMLDoc(name string, content []byte) error {
 	file, err := parser.ParseBytes(LFLineBreaks(content), 0)
 	if err != nil {
-		return fmt.Errorf("parsing %s: %w", name, err)
+		return fmt.Errorf("parsing %s: %w%s", name, err, QuoteURLHint(content))
 	}
 	seen := false
 	for _, doc := range file.Docs {
@@ -54,4 +55,14 @@ func yamlDocLine(doc *ast.DocumentNode) int {
 		return doc.Start.Position.Line
 	}
 	return doc.Body.GetToken().Position.Line
+}
+
+var unquotedBraceURL = regexp.MustCompile(`(?mi)^(url|[ \t]+access_token_url)[ \t]*:[ \t]*\{`)
+
+// QuoteURLHint returns advice to append to a YAML error when a url value starts with an unquoted brace.
+func QuoteURLHint(content []byte) string {
+	if unquotedBraceURL.Match(content) {
+		return "\nhint: a url that starts with { must be quoted, e.g. url: \"{{.base_url}}/users/{id}\""
+	}
+	return ""
 }

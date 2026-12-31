@@ -114,6 +114,7 @@ type AuthRequestFile struct {
 	Method    HTTPMethodType    `json:"method"              yaml:"method"`
 	URL       URL               `json:"url"                 yaml:"url"`
 	URLParams URLPARAMS         `json:"urlparams,omitempty" yaml:"urlparams"`
+	URLPath   map[string]string `json:"urlpath,omitempty"   yaml:"urlpath"`
 	Auth      *Auth             `json:"auth"                yaml:"auth"`
 	Headers   map[string]string `json:"headers,omitempty"   yaml:"headers"`
 	Body      *Auth2Body

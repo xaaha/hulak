@@ -1240,3 +1240,21 @@ func BenchmarkProcessFilesConcurrent(b *testing.B) {
 		_ = ProcessFilesConcurrent(filePaths, secretsMap)
 	}
 }
+
+func TestFindGraphQLFiles_SameURLDifferentURLPath(t *testing.T) {
+	tempDir := setupTestDirectory(t)
+	for name, tenant := range map[string]string{"a.yaml": "acme", "b.yaml": "globex"} {
+		content := "kind: GraphQL\nurl: https://{tenant}.e.com/graphql\nurlpath:\n  tenant: " + tenant + "\n"
+		if err := os.WriteFile(filepath.Join(tempDir, name), []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	urlToFile, _, err := FindGraphQLFiles(tempDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(urlToFile) != 2 {
+		t.Errorf("got %d files, want both: %v", len(urlToFile), urlToFile)
+	}
+}

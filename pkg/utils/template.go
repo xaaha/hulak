@@ -113,7 +113,7 @@ func FileTemplateVarNames(filePath string) ([]string, error) {
 	content = LFLineBreaks(content)
 	var data map[string]any
 	if err := yaml.Unmarshal(content, &data); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w%s", err, QuoteURLHint(content))
 	}
 	var names []string
 	collectTemplateVarNames(data, &names)

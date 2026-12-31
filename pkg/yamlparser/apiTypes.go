@@ -92,6 +92,7 @@ func (u *URL) IsValidURL() bool {
 // APICallFile represents user's yaml file for api request
 type APICallFile struct {
 	URLParams map[string]string `json:"urlparams,omitempty" yaml:"urlparams"`
+	URLPath   map[string]string `json:"urlpath,omitempty"   yaml:"urlpath"`
 	Headers   map[string]string `json:"headers,omitempty"   yaml:"headers"`
 	Body      *Body             `json:"body,omitempty"      yaml:"body"`
 	Method    HTTPMethodType    `json:"method,omitempty"    yaml:"method"`

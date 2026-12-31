@@ -39,6 +39,30 @@ urlparams:
   check: true
 ```
 
+### URL path variables
+
+Write `{name}` in the url and give its value under `urlpath`. Hulak URL-escapes each value and puts it in place. This keeps long urls readable.
+
+```yaml
+method: POST
+url: "{{.base_url}}/api/admin/works/{workId}/set-time/{month}"
+urlpath:
+  workId: 1896615
+  month: "{{.month}}"
+```
+
+The request above goes to `{{.base_url}}/api/admin/works/1896615/set-time/<month>`.
+
+- A value can be plain text, a number, or a template such as `{{.month}}` or `{{getValueOf "id" "create_user"}}`. A number is sent as written, so `id: 0123` stays `0123`.
+- A `{name}` can sit inside a segment, such as `/report-{year}.csv` or `/{from}-{to}`, or in the host, such as `https://{tenant}.example.com`.
+- Names use letters, digits, `_`, `-` and `.`. They are not case sensitive.
+- Quote a url that starts with `{`. YAML reads an unquoted `url: {id}/x` as a map, not text. `url: https://example.com/{id}` works without quotes.
+- The request fails before it is sent when a `{name}` has no value, a `urlpath` key is not in the url, or a value is empty, `.` or `..`. An empty value would otherwise send `/users/` instead of `/users/42`.
+- Only placeholders written in the file count. Braces that come from an env value, such as `base_url: https://e.com/{odata}`, are sent as they are.
+- Placeholders after `?` or `#` are left as they are. Use `urlparams` for query values.
+- Without a `urlpath` key the url is sent as written, braces included.
+- Works for `kind: API`, `kind: GraphQL` and `kind: Auth`, where it also fills `auth.access_token_url`.
+
 ### Timeout
 
 Optional per-request timeout. When unset, Hulak falls back to the `--timeout` flag, then `$HULAK_TIMEOUT`, then a 60-second default.

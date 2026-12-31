@@ -7,6 +7,7 @@ Top-level keys:
 - `kind`: `API` (default), `GraphQL`, or `Auth` (OAuth 2.0 browser flow)
 - `method`: required. `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `HEAD`, `OPTIONS`, `TRACE`, `CONNECT`
 - `url`: required. Query parameters can go in the url or in `urlparams`
+- `urlpath`: values for `{name}` placeholders in the url (and `auth.access_token_url`), e.g. `url: "{{.base_url}}/users/{id}"` with `urlpath: {id: "42"}`. Values are URL-escaped, sent as written (`0123` stays `0123`), and must not be empty, `.` or `..`. Every `{name}` needs a value and every key must appear in the url. Quote a url that starts with `{`
 - `urlparams`, `headers`: string maps. `Content-Type` and `Accept` take one of the values the schema lists (see `request_format` with `schema: true`)
 - `body`: exactly one of `raw`, `formdata`, `urlencodedformdata`, `graphql`
 - `timeout`: Go duration, e.g. `30s`
@@ -43,6 +44,18 @@ urlparams:
   page: "1"
 headers:
   Accept: application/json
+  Authorization: "Bearer {{.api_token}}"
+```
+
+## A REST request with path variables
+
+```yaml
+method: DELETE
+url: "{{.base_url}}/users/{userId}/posts/{postId}"
+urlpath:
+  userId: "{{.user_id}}"
+  postId: 17
+headers:
   Authorization: "Bearer {{.api_token}}"
 ```
 
@@ -88,7 +101,7 @@ body:
       first: 10
 ```
 
-Every key except GraphQL `variables` is lowercased before the request is sent, including `urlparams`, `headers` and form field names. Write a parameter the server treats as case-sensitive, such as `pageSize`, in the `url` instead.
+Every key except GraphQL `variables` is lowercased before the request is sent, including `urlparams`, `urlpath`, `headers` and form field names (`urlpath` names still match `{name}` in the url regardless of case). Write a parameter the server treats as case-sensitive, such as `pageSize`, in the `url` instead.
 
 ## Raw and form bodies
 
