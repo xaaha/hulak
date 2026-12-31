@@ -150,8 +150,8 @@ func (m *Model) saveResponse() tea.Cmd {
 }
 
 func (m *Model) responseSaveDir(endpoint string) string {
-	if p, ok := m.schemaFilePaths[endpoint]; ok && p != "" {
-		return filepath.Dir(p)
+	if p, ok := m.parents[endpoint]; ok && p.Path != "" {
+		return filepath.Dir(p.Path)
 	}
 	if wd, err := os.Getwd(); err == nil {
 		return wd

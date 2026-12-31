@@ -2,6 +2,7 @@ package gqlexplorer
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -82,18 +83,18 @@ func (m *Model) createHulakRequestFile() tea.Cmd {
 	yamlPath := filepath.Join(dir, base+".hk.yaml")
 
 	var raw rawParentFields
-	if parentPath, ok := m.schemaFilePaths[op.Endpoint]; ok && parentPath != "" {
-		var err error
-		if raw, err = readRawParentFields(parentPath); err != nil {
-			return m.enqueueNotification(tui.NotificationError, "Save failed: "+err.Error())
+	if parent, ok := m.parents[op.Endpoint]; ok && parent.Path != "" {
+		if parent.err != nil {
+			return m.enqueueNotification(tui.NotificationError, "Save failed: "+parent.err.Error())
 		}
+		raw = parent.fields
 	}
 
 	if err := os.WriteFile(gqlPath, []byte(query), utils.FilePer); err != nil {
 		return m.enqueueNotification(tui.NotificationError, "Save .gql failed: "+err.Error())
 	}
 
-	yamlContent := buildHkYaml(op, m.detailForm, m.apiInfos, raw)
+	yamlContent := buildHkYaml(op, m.detailForm, m.apiInfos, &raw)
 	if err := os.WriteFile(yamlPath, []byte(yamlContent), utils.FilePer); err != nil {
 		return m.enqueueNotification(tui.NotificationError, "Save failed: "+err.Error())
 	}
@@ -108,7 +109,7 @@ func buildHkYaml(
 	op *UnifiedOperation,
 	df *DetailForm,
 	apiInfos map[string]yamlparser.APIInfo,
-	raw rawParentFields,
+	raw *rawParentFields,
 ) string {
 	var sb strings.Builder
 	sb.WriteString("---\nmethod: POST\nkind: GraphQL\n")
@@ -118,6 +119,26 @@ func buildHkYaml(
 		url = op.Endpoint
 	}
 	fmt.Fprintf(&sb, "url: %q\n", url)
+
+	switch {
+	case raw.urlParamsTemplate != "":
+		fmt.Fprintf(&sb, "urlparams: %q\n", raw.urlParamsTemplate)
+	case len(raw.urlParams) > 0:
+		sb.WriteString("urlparams:\n")
+		for _, k := range sortedKeys(raw.urlParams) {
+			fmt.Fprintf(&sb, "  %q: %q\n", k, raw.urlParams[k])
+		}
+	}
+
+	switch {
+	case raw.urlPathTemplate != "":
+		fmt.Fprintf(&sb, "urlpath: %q\n", raw.urlPathTemplate)
+	case len(raw.urlPath) > 0:
+		sb.WriteString("urlpath:\n")
+		for _, k := range sortedKeys(raw.urlPath) {
+			fmt.Fprintf(&sb, "  %q: %q\n", k, raw.urlPath[k])
+		}
+	}
 
 	headers := raw.headers
 	if !raw.fromParent {
@@ -162,11 +183,26 @@ func buildHkYaml(
 	return sb.String()
 }
 
+type ParentRequest struct {
+	Path   string
+	fields rawParentFields
+	err    error
+}
+
+func LoadParentRequest(path string) ParentRequest {
+	fields, err := readRawParentFields(path)
+	return ParentRequest{Path: path, fields: fields, err: err}
+}
+
 type rawParentFields struct {
-	fromParent      bool
-	url             string
-	headers         map[string]string
-	headersTemplate string
+	fromParent        bool
+	url               string
+	headers           map[string]string
+	headersTemplate   string
+	urlParams         map[string]string
+	urlParamsTemplate string
+	urlPath           map[string]string
+	urlPathTemplate   string
 }
 
 func readRawParentFields(filePath string) (rawParentFields, error) {
@@ -186,6 +222,7 @@ func readRawParentFields(filePath string) (rawParentFields, error) {
 	if data == nil {
 		return rawParentFields{}, fmt.Errorf("%s: the first YAML document is empty", filePath)
 	}
+	yamlparser.KeepScalarText(content, data, "urlparams", "urlpath")
 
 	raw := rawParentFields{fromParent: true}
 	for k, v := range data {
@@ -195,21 +232,19 @@ func readRawParentFields(filePath string) (rawParentFields, error) {
 				raw.url = s
 			}
 		case "headers":
-			switch hdr := v.(type) {
-			case nil:
-			case string:
-				raw.headersTemplate = hdr
-			case map[string]any:
-				raw.headers = make(map[string]string, len(hdr))
-				for hk, hv := range hdr {
-					if hv == nil {
-						raw.headers[hk] = ""
-						continue
-					}
-					raw.headers[hk] = fmt.Sprintf("%v", hv)
-				}
-			default:
-				return rawParentFields{}, fmt.Errorf("%s: headers must be a mapping or a template string", filePath)
+			var err error
+			if raw.headers, raw.headersTemplate, err = rawStringMap(v); err != nil {
+				return rawParentFields{}, fmt.Errorf("%s: headers %w", filePath, err)
+			}
+		case "urlparams":
+			var err error
+			if raw.urlParams, raw.urlParamsTemplate, err = rawStringMap(v); err != nil {
+				return rawParentFields{}, fmt.Errorf("%s: urlparams %w", filePath, err)
+			}
+		case "urlpath":
+			var err error
+			if raw.urlPath, raw.urlPathTemplate, err = rawStringMap(v); err != nil {
+				return rawParentFields{}, fmt.Errorf("%s: urlpath %w", filePath, err)
 			}
 		}
 	}
@@ -217,6 +252,27 @@ func readRawParentFields(filePath string) (rawParentFields, error) {
 		return rawParentFields{}, fmt.Errorf("%s: url must be a non-empty string", filePath)
 	}
 	return raw, nil
+}
+
+func rawStringMap(v any) (map[string]string, string, error) {
+	switch val := v.(type) {
+	case nil:
+		return nil, "", nil
+	case string:
+		return nil, val, nil
+	case map[string]any:
+		out := make(map[string]string, len(val))
+		for k, item := range val {
+			if item == nil {
+				out[k] = ""
+				continue
+			}
+			out[k] = fmt.Sprintf("%v", item)
+		}
+		return out, "", nil
+	default:
+		return nil, "", errors.New("must be a mapping or a template string")
+	}
 }
 
 func yamlScalar(v any) string {

@@ -54,7 +54,7 @@ func (m *Model) applyRefreshPayload(payload *RefreshPayload) {
 	m.unionTypes = payload.Data.UnionTypes
 	m.interfaceTypes = payload.Data.InterfaceTypes
 	m.apiInfos = payload.Data.APIInfos
-	m.schemaFilePaths = payload.Data.SchemaFilePaths
+	m.parents = payload.Data.Parents
 	m.endpoints = collectEndpoints(m.operations)
 	m.activeEndpoints = make(map[string]bool, len(m.endpoints))
 	for _, ep := range m.endpoints {

@@ -33,8 +33,8 @@ func saveFromParent(t *testing.T, parent string) (*Model, string) {
 		t.Fatal(err)
 	}
 	m := &Model{
-		filtered:        []UnifiedOperation{{Name: "getUser", Endpoint: "e"}},
-		schemaFilePaths: map[string]string{"e": parentPath},
+		filtered: []UnifiedOperation{{Name: "getUser", Endpoint: "e"}},
+		parents:  map[string]ParentRequest{"e": LoadParentRequest(parentPath)},
 		apiInfos: map[string]yamlparser.APIInfo{"e": {
 			URL:     "https://api.example.com/gql",
 			Headers: map[string]string{"Authorization": "Bearer s3cret-token"},
@@ -97,8 +97,8 @@ func TestCreateHulakRequestFile_269_RefusesParentWithoutADocument(t *testing.T) 
 func TestCreateHulakRequestFile_269_RefusesMissingParent(t *testing.T) {
 	dir := t.TempDir()
 	m := &Model{
-		filtered:        []UnifiedOperation{{Name: "getUser", Endpoint: "e"}},
-		schemaFilePaths: map[string]string{"e": filepath.Join(dir, "gone.hk.yaml")},
+		filtered: []UnifiedOperation{{Name: "getUser", Endpoint: "e"}},
+		parents:  map[string]ParentRequest{"e": LoadParentRequest(filepath.Join(dir, "gone.hk.yaml"))},
 		apiInfos: map[string]yamlparser.APIInfo{"e": {
 			URL:     "https://api.example.com/gql",
 			Headers: map[string]string{"Authorization": "Bearer s3cret-token"},

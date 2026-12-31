@@ -84,8 +84,8 @@ func readURLPathSource(data map[string]any) urlPathSource {
 	return src
 }
 
-// keepScalarText swaps number and boolean values under keys for the text written, so id 0123 is not sent as octal 83.
-func keepScalarText(content []byte, data map[string]any, keys ...string) {
+// KeepScalarText swaps number and boolean values under keys for the text written, so id 0123 is not sent as octal 83.
+func KeepScalarText(content []byte, data map[string]any, keys ...string) {
 	file, err := parser.ParseBytes(content, 0)
 	if err != nil {
 		return
