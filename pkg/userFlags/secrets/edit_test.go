@@ -36,7 +36,7 @@ func TestRunEnvEdit_NoChange(t *testing.T) {
 	}
 
 	t.Setenv("EDITOR", "cat") // reads file, exits 0, doesn't modify
-	if err := runEnvEdit(nil, "global"); err != nil {
+	if err := runEnvEdit(nil, "global", make(chan os.Signal, 1)); err != nil {
 		t.Fatalf("runEnvEdit: %v", err)
 	}
 
@@ -53,7 +53,7 @@ func TestRunEnvEdit_EditorFailsNoWrite(t *testing.T) {
 	}
 
 	t.Setenv("EDITOR", "false") // exits 1 immediately
-	err := runEnvEdit(nil, "global")
+	err := runEnvEdit(nil, "global", make(chan os.Signal, 1))
 	if err == nil {
 		t.Fatal("expected editor failure to surface as error")
 	}
@@ -73,7 +73,7 @@ func TestRunEnvEdit_SaveValidJSON(t *testing.T) {
 	}
 
 	t.Setenv("EDITOR", fakeEditor(t, `{"NEW_KEY":"new_value"}`))
-	if err := runEnvEdit(nil, "staging"); err != nil {
+	if err := runEnvEdit(nil, "staging", make(chan os.Signal, 1)); err != nil {
 		t.Fatalf("runEnvEdit: %v", err)
 	}
 
@@ -90,7 +90,7 @@ func TestRunEnvEdit_InvalidJSONPreservesStore(t *testing.T) {
 	}
 
 	t.Setenv("EDITOR", fakeEditor(t, "not json {"))
-	err := runEnvEdit(nil, "global")
+	err := runEnvEdit(nil, "global", make(chan os.Signal, 1))
 	if err == nil {
 		t.Fatal("expected error for invalid JSON")
 	}
@@ -109,7 +109,7 @@ func TestRunEnvEdit_CreatesEnvOnFirstEdit(t *testing.T) {
 	// staging doesn't exist yet — edit should treat it as {} and let the
 	// user populate it.
 	t.Setenv("EDITOR", fakeEditor(t, `{"FRESH":"value"}`))
-	if err := runEnvEdit(nil, "staging"); err != nil {
+	if err := runEnvEdit(nil, "staging", make(chan os.Signal, 1)); err != nil {
 		t.Fatalf("runEnvEdit: %v", err)
 	}
 
@@ -122,7 +122,7 @@ func TestRunEnvEdit_TempFileCleanedUp(t *testing.T) {
 	projectDir := setupVaultProject(t)
 
 	t.Setenv("EDITOR", "cat")
-	if err := runEnvEdit(nil, "global"); err != nil {
+	if err := runEnvEdit(nil, "global", make(chan os.Signal, 1)); err != nil {
 		t.Fatalf("runEnvEdit: %v", err)
 	}
 
@@ -148,7 +148,7 @@ func TestRunEnvEdit_Errors(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			setupVaultProject(t)
-			err := runEnvEdit(tc.args, tc.envName)
+			err := runEnvEdit(tc.args, tc.envName, make(chan os.Signal, 1))
 			if err == nil {
 				t.Fatal("expected error, got nil")
 			}
@@ -178,7 +178,7 @@ func TestRunEnvEdit_NoDefaultGlobal(t *testing.T) {
 	}
 
 	t.Setenv("EDITOR", fakeEditor(t, `{"GOT_EDITED":"yes"}`))
-	err := runEnvEdit(nil, "") // empty envName → picker
+	err := runEnvEdit(nil, "", make(chan os.Signal, 1)) // empty envName → picker
 	if err == nil {
 		t.Fatal("expected stubbed picker error to propagate, got nil")
 	}
@@ -212,7 +212,7 @@ func TestRunEnvEdit_WholesaleReplacesEnv(t *testing.T) {
 
 	// Save only KEEP and a NEW key.
 	t.Setenv("EDITOR", fakeEditor(t, `{"KEEP":"1","NEW":"4"}`))
-	if err := runEnvEdit(nil, "global"); err != nil {
+	if err := runEnvEdit(nil, "global", make(chan os.Signal, 1)); err != nil {
 		t.Fatalf("runEnvEdit: %v", err)
 	}
 
@@ -245,7 +245,7 @@ func TestRunEnvEdit_LeavesOtherEnvsUntouched(t *testing.T) {
 
 	// Wipe staging by saving an empty object.
 	t.Setenv("EDITOR", fakeEditor(t, `{}`))
-	if err := runEnvEdit(nil, "staging"); err != nil {
+	if err := runEnvEdit(nil, "staging", make(chan os.Signal, 1)); err != nil {
 		t.Fatalf("runEnvEdit: %v", err)
 	}
 
