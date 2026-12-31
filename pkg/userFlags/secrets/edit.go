@@ -8,8 +8,11 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"strings"
+	"syscall"
+	"time"
 
 	"github.com/xaaha/hulak/pkg/userFlags/cli"
 	"github.com/xaaha/hulak/pkg/userFlags/cliflags"
@@ -106,33 +109,9 @@ func runEnvEdit(args []string, envName string) error {
 			return err
 		}
 		tmpPath := filepath.Join(markerPath, "edit-"+envName+".json")
-		tmpFile, err := os.OpenFile(
-			tmpPath,
-			os.O_RDWR|os.O_CREATE|os.O_TRUNC,
-			utils.SecretPer,
-		)
+		edited, err := editInTempFile(tmpPath, original)
 		if err != nil {
-			return fmt.Errorf("failed to create temp file: %w", err)
-		}
-		// Always remove the plaintext temp — even on editor crash, invalid
-		// JSON, or panic up the stack.
-		defer os.Remove(tmpPath)
-
-		if _, err := tmpFile.Write(original); err != nil {
-			_ = tmpFile.Close()
-			return fmt.Errorf("failed to write temp file: %w", err)
-		}
-		if err := tmpFile.Close(); err != nil {
-			return fmt.Errorf("failed to close temp file: %w", err)
-		}
-
-		if err := launchEditor(tmpPath); err != nil {
 			return err
-		}
-
-		edited, err := os.ReadFile(tmpPath)
-		if err != nil {
-			return fmt.Errorf("failed to read edited file: %w", err)
 		}
 
 		if bytes.Equal(original, edited) {
@@ -158,6 +137,42 @@ func runEnvEdit(args []string, envName string) error {
 	})
 }
 
+func editInTempFile(path string, content []byte) ([]byte, error) {
+	sigCh := make(chan os.Signal, 1)
+	signal.Notify(sigCh, os.Interrupt, syscall.SIGTERM)
+	defer signal.Stop(sigCh)
+
+	tmpFile, err := os.OpenFile(
+		path,
+		os.O_RDWR|os.O_CREATE|os.O_TRUNC,
+		utils.SecretPer,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("failed to create temp file: %w", err)
+	}
+	// Always remove the plaintext temp — even on editor crash, invalid
+	// JSON, or panic up the stack.
+	defer os.Remove(path)
+
+	if _, err := tmpFile.Write(content); err != nil {
+		_ = tmpFile.Close()
+		return nil, fmt.Errorf("failed to write temp file: %w", err)
+	}
+	if err := tmpFile.Close(); err != nil {
+		return nil, fmt.Errorf("failed to close temp file: %w", err)
+	}
+
+	if err := launchEditor(path, sigCh); err != nil {
+		return nil, err
+	}
+
+	edited, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read edited file: %w", err)
+	}
+	return edited, nil
+}
+
 // launchEditor runs $EDITOR (or vi if unset) with path appended as its last
 // argument. Stdin/Stdout/Stderr are wired to the parent terminal so the user
 // interacts directly with the editor.
@@ -166,7 +181,7 @@ func runEnvEdit(args []string, envName string) error {
 // but NOT shell-parsed — quotes and shell metachars in $EDITOR are not
 // interpreted. Users with exotic editor invocations should write a wrapper
 // script and point $EDITOR at it.
-func launchEditor(path string) error {
+func launchEditor(path string, sigCh <-chan os.Signal) error {
 	editor := strings.TrimSpace(os.Getenv("EDITOR"))
 	if editor == "" {
 		editor = utils.Editor
@@ -179,8 +194,35 @@ func launchEditor(path string) error {
 	cmd.Stdin = os.Stdin
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
-	if err := cmd.Run(); err != nil {
+	if err := cmd.Start(); err != nil {
 		return fmt.Errorf("editor failed: %w", err)
 	}
-	return nil
+
+	done := make(chan error, 1)
+	go func() { done <- cmd.Wait() }()
+
+	select {
+	case err := <-done:
+		if err != nil {
+			return fmt.Errorf("editor failed: %w", err)
+		}
+		return nil
+	case sig := <-sigCh:
+		_ = os.Remove(path)
+		_ = cmd.Process.Signal(sig)
+		// Exiting before the editor does hands the terminal back to the shell while the editor still owns it.
+		<-done
+		_ = os.Remove(path)
+		exitOnSignal(sig)
+		return nil
+	}
+}
+
+func exitOnSignal(sig os.Signal) {
+	signal.Reset(sig)
+	if self, err := os.FindProcess(os.Getpid()); err == nil && self.Signal(sig) == nil {
+		time.Sleep(time.Second)
+	}
+	// Windows cannot re-raise a signal; without this the edit flow would continue.
+	os.Exit(128 + int(sig.(syscall.Signal)))
 }
